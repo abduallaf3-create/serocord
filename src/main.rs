@@ -415,6 +415,9 @@ fn launch_discord() -> Result<(), String> {
     Command::new(exe)
         .arg(format!("--user-data-dir={}", dir.join("discord").display()))
         .env("EQUICORD_USER_DATA_DIR", dir.join("Equicord"))
+        // Discord ignores --user-data-dir (it picks its own folder), so the second window found the
+        // first one's data and quit. Its own override is this variable.
+        .env("DISCORD_USER_DATA_DIR", dir.join("discord"))
         .env("SEROCORD_DATA", local_dir())
         .env("SEROCORD_PROFILE", cur_profile())
         .env("SEROCORD_EXE", std::env::current_exe().unwrap_or_default())
