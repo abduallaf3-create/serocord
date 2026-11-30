@@ -38,7 +38,7 @@ const MOD_FILES: [(&str, &[u8]); 5] = [
 const MOD_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-", include_str!("../mod/BUILD"));
 const DISCORD_INSTALLER: &str = "https://discord.com/api/downloads/distro/app/stable/win/x64";
 /// GitHub "owner/repo" that publishes releases. The release workflow fills this in automatically.
-const UPDATE_REPO: &str = "OWNER/REPO";
+const UPDATE_REPO: &str = "abduallaf3-create/serocord";
 const SPLASH_HTML: &str = include_str!("splash.html");
 const SETUP_HTML: &str = include_str!("setup.html");
 mod setup;
