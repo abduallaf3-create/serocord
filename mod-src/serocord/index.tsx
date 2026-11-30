@@ -204,6 +204,57 @@ function Icon(props: { width?: number; height?: number; className?: string; }) {
     );
 }
 
+const AB = {
+    ar: { title: "حول Serocord والتحديثات", ver: "إصدارك", latest: "آخر إصدار", check: "فحص التحديثات", checking: "جاري الفحص…", upToDate: "أنت على آخر إصدار ✓", newer: "يوجد تحديث جديد", update: "تحديث الآن", updating: "جاري التنزيل… سيُغلق Serocord ويُثبّت", failed: "تعذّر الاتصال بـ GitHub", notes: "سجل الإصدارات", profile: "الحساب الحالي", folder: "مجلد البيانات", logs: "ملف السجل", gh: "صفحة الإصدارات", none: "لا توجد ملاحظات" },
+    en: { title: "About Serocord & updates", ver: "Your version", latest: "Latest", check: "Check for updates", checking: "Checking…", upToDate: "You're up to date ✓", newer: "A new update is available", update: "Update now", updating: "Downloading… Serocord will close and install", failed: "Couldn't reach GitHub", notes: "Release history", profile: "Current profile", folder: "Data folder", logs: "Log file", gh: "Releases page", none: "No notes" },
+};
+const vnum = (v: string) => v.replace(/^v/, "").split(".").map(x => parseInt(x, 10) || 0);
+const isNewer = (a: string, b: string) => { const x = vnum(a), y = vnum(b); for (let i = 0; i < 3; i++) { if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0); } return false; };
+
+function About() {
+    const t = AB[(settings.store.language as "ar" | "en") === "en" ? "en" : "ar"];
+    const [info, setInfo] = useState<any>(null);
+    const [rel, setRel] = useState<any[] | null>(null);
+    const [state, setState] = useState("");
+    const check = async () => {
+        setState(t.checking);
+        try {
+            const r = await Native.getReleases();
+            setRel(r);
+            setState(r.length && isNewer(r[0].tag, info?.version ?? "0") ? t.newer : t.upToDate);
+        } catch { setState(t.failed); }
+    };
+    React.useEffect(() => { Native?.getInfo().then(setInfo).catch(() => { }); }, []);
+    React.useEffect(() => { if (info) check(); }, [info]);
+    const newest = rel?.[0];
+    const hasNew = !!newest && isNewer(newest.tag, info?.version ?? "0");
+    const line = (k: string, v: string) => <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "3px 0", fontSize: 13 }}><span style={{ opacity: 0.65 }}>{k}</span><span style={{ fontWeight: 600, wordBreak: "break-all", textAlign: "end" }}>{v}</span></div>;
+    return (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ fontWeight: 600 }}>{t.title}</div>
+            {line(t.ver, info?.version ?? "…")}
+            {line(t.latest, newest?.tag ?? "…")}
+            {line(t.profile, info?.profile ?? "…")}
+            {line(t.folder, info?.dataDir ?? "…")}
+            <div style={{ fontSize: 13, color: hasNew ? "#f0b232" : undefined }}>{state}</div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <Button size="small" variant="secondary" onClick={check}>{t.check}</Button>
+                {hasNew && <Button size="small" onClick={async () => { setState(t.updating); if (!(await Native.installUpdate(newest.asset))) setState(t.failed); }}>{t.update}</Button>}
+                <Button size="small" variant="secondary" onClick={() => Native.openPath("data")}>{t.folder}</Button>
+                <Button size="small" variant="secondary" onClick={() => Native.openPath("logs")}>{t.logs}</Button>
+                <Button size="small" variant="secondary" onClick={() => Native.openPath("releases")}>{t.gh}</Button>
+            </div>
+            {!!rel?.length && <div style={{ fontWeight: 600, marginTop: 6 }}>{t.notes}</div>}
+            {(rel ?? []).map(r => (
+                <div key={r.tag} style={{ padding: "8px 10px", borderRadius: 8, background: "var(--background-tertiary, #1e1f22)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 600 }}><span>{r.name}</span><span style={{ opacity: 0.6, fontSize: 12 }}>{r.date}</span></div>
+                    <div style={{ opacity: 0.75, fontSize: 12, whiteSpace: "pre-wrap", marginTop: 4 }}>{r.body || t.none}</div>
+                </div>
+            ))}
+        </div>
+    );
+}
+
 const box: React.CSSProperties = { padding: "12px 14px", borderRadius: 10, background: "var(--background-secondary, #2b2d31)", marginBottom: 12 };
 
 function SerocordPanel() {
@@ -260,6 +311,7 @@ function SerocordPanel() {
             </div>
 
             <div style={box}><Quick /></div>
+            <div style={box}><About /></div>
             <div style={{ textAlign: "center", opacity: 0.6, fontSize: 12, padding: "8px 0" }}>Serocord · made by hoj2el</div>
         </div>
     );

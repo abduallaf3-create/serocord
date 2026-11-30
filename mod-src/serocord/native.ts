@@ -106,3 +106,85 @@ export async function setAutostart(_: IpcMainInvokeEvent, on: boolean): Promise<
     }
     return run("delete", RUN_KEY, "/v", "Serocord", "/f");
 }
+
+const REPO = "abduallaf3-create/serocord";
+
+function getJson(url: string): Promise<any> {
+    const https = require("https") as typeof import("https");
+    return new Promise((resolve, reject) => {
+        const req = https.get(url, { headers: { "User-Agent": "Serocord", Accept: "application/vnd.github+json" } }, res => {
+            if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+                res.resume();
+                return getJson(res.headers.location).then(resolve, reject);
+            }
+            let data = "";
+            res.setEncoding("utf8");
+            res.on("data", c => (data += c));
+            res.on("end", () => { try { resolve(JSON.parse(data)); } catch (e) { reject(e); } });
+        });
+        req.on("error", reject);
+        req.setTimeout(15000, () => req.destroy(new Error("timeout")));
+    });
+}
+
+export interface AppInfo { version: string; profile: string; dataDir: string; mod: string; }
+
+export async function getInfo(_: IpcMainInvokeEvent): Promise<AppInfo> {
+    return {
+        version: process.env.SEROCORD_VERSION ?? "?",
+        profile: process.env.SEROCORD_PROFILE ?? "main",
+        dataDir: process.env.SEROCORD_DATA ?? "",
+        mod: process.env.SEROCORD_VERSION ?? "",
+    };
+}
+
+export interface ReleaseInfo { tag: string; name: string; date: string; body: string; url: string; asset: string; }
+
+export async function getReleases(_: IpcMainInvokeEvent): Promise<ReleaseInfo[]> {
+    const list = await getJson(`https://api.github.com/repos/${REPO}/releases?per_page=6`);
+    if (!Array.isArray(list)) return [];
+    return list.filter((r: any) => !r.draft).map((r: any) => ({
+        tag: String(r.tag_name ?? ""),
+        name: String(r.name ?? r.tag_name ?? ""),
+        date: String(r.published_at ?? "").slice(0, 10),
+        body: String(r.body ?? "").slice(0, 600),
+        url: String(r.html_url ?? ""),
+        asset: String((r.assets ?? []).find((a: any) => a.name === "Serocord-Setup.exe")?.browser_download_url ?? ""),
+    }));
+}
+
+export async function openPath(_: IpcMainInvokeEvent, which: "data" | "logs" | "releases"): Promise<void> {
+    const { shell } = require("electron") as typeof import("electron");
+    const { join } = require("path") as typeof import("path");
+    const dir = process.env.SEROCORD_DATA ?? "";
+    if (which === "releases") return void shell.openExternal(`https://github.com/${REPO}/releases`);
+    if (!dir) return;
+    if (which === "logs") return void shell.showItemInFolder(join(process.env.APPDATA ?? dir, "Serocord", "launcher.log"));
+    await shell.openPath(dir);
+}
+
+export async function installUpdate(_: IpcMainInvokeEvent, url: string): Promise<boolean> {
+    if (!url.startsWith(`https://github.com/${REPO}/releases/download/`)) return false;
+    const https = require("https") as typeof import("https");
+    const fs = require("fs") as typeof import("fs");
+    const os = require("os") as typeof import("os");
+    const { join } = require("path") as typeof import("path");
+    const { spawn } = require("child_process") as typeof import("child_process");
+    const file = join(os.tmpdir(), "Serocord-Setup.exe");
+    const download = (u: string, left = 5): Promise<boolean> => new Promise(resolve => {
+        https.get(u, { headers: { "User-Agent": "Serocord" } }, res => {
+            if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && left > 0) {
+                res.resume();
+                return download(res.headers.location, left - 1).then(resolve);
+            }
+            if (res.statusCode !== 200) { res.resume(); return resolve(false); }
+            const out = fs.createWriteStream(file);
+            res.pipe(out);
+            out.on("finish", () => out.close(() => resolve(true)));
+            out.on("error", () => resolve(false));
+        }).on("error", () => resolve(false));
+    });
+    if (!(await download(url))) return false;
+    spawn(file, ["--update"], { detached: true, stdio: "ignore" }).unref();
+    return true;
+}
