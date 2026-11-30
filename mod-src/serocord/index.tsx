@@ -9,7 +9,7 @@ import { Button } from "@components/Button";
 import SettingsPlugin from "@plugins/_core/settings";
 import { removeFromArray } from "@utils/misc";
 import definePlugin, { OptionType, PluginNative, StartAt } from "@utils/types";
-import { React, ReactDOM, useState, UserStore } from "@webpack/common";
+import { React, ReactDOM, useState, } from "@webpack/common";
 
 const Native = VencordNative.pluginHelpers.Serocord as PluginNative<typeof import("./native")>;
 const STYLE_ID = "serocord-style";
@@ -34,6 +34,17 @@ const CSS_LIGHT_DMS = `
 [class*="privateChannels_"] [class*="avatar_"] img { image-rendering: auto; }
 `;
 
+const CSS_COMPACT = `
+[class*="messageListItem_"] [class*="message_"] { padding-top: 0 !important; padding-bottom: 0 !important; min-height: 0 !important; }
+[class*="groupStart_"] { margin-top: 6px !important; }
+`;
+const CSS_NITRO = `
+li:has(> a[href="/store"]), li:has(> a[href="/shop"]), a[href="/store"], a[href="/shop"] { display: none !important; }
+`;
+const CSS_FOCUS = `
+nav[aria-label*="erver"], nav[class*="guilds_"] { display: none !important; }
+`;
+
 function apply() {
     const s = settings.store;
     let css = "";
@@ -41,6 +52,9 @@ function apply() {
     if (s.mode === "light") css += CSS_LIGHT;
     if (s.hideSidebars) css += CSS_SIDEBARS;
     if (s.lightDms) css += CSS_LIGHT_DMS;
+    if (s.compactChat) css += CSS_COMPACT;
+    if (s.hideNitro) css += CSS_NITRO;
+    if (s.focusMode) css += CSS_FOCUS;
     let el = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
     if (!css) return el?.remove();
     if (!el) {
@@ -57,59 +71,35 @@ function setLanguage(v: string) {
     plugins.ArabicUI.enabled = v === "ar";
 }
 
-type Profile = { name: string; active: boolean; username?: string; globalName?: string; avatar?: string; };
+const TXT = {
+    ar: { close: "إغلاق", perf: "الأداء", light: "خفيف", balanced: "متوازن", smooth: "سلس", sb: "إخفاء اللوحات الجانبية", compact: "محادثة مضغوطة", nitro: "إخفاء إعلانات Nitro والمتجر", focus: "وضع التركيز (إخفاء قائمة السيرفرات)", reload: "إعادة تحميل الواجهة" },
+    en: { close: "Close", perf: "Performance", light: "Light", balanced: "Balanced", smooth: "Smooth", sb: "Hide side panels", compact: "Compact chat", nitro: "Hide Nitro & Shop upsells", focus: "Focus mode (hide server list)", reload: "Reload the interface" },
+};
+const tx = () => TXT[(settings.store.language as "ar" | "en") === "en" ? "en" : "ar"];
 
-function Accounts() {
-    const [list, setList] = useState<Profile[] | null>(null);
-    const [name, setName] = useState("");
-    const [confirm, setConfirm] = useState<string | null>(null);
-    const reload = () => Native?.listProfiles().then(setList).catch(() => setList([]));
-    React.useEffect(() => { reload(); }, []);
-    const valid = /^[A-Za-z0-9_-]{1,32}$/.test(name) && !(list ?? []).some(p => p.name === name);
-    const row: React.CSSProperties = { display: "flex", gap: 10, alignItems: "center", padding: "8px 10px", borderRadius: 8, background: "var(--background-secondary, #2b2d31)" };
+type BoolKey = "hideSidebars" | "compactChat" | "hideNitro" | "focusMode";
+function Quick() {
+    const t = tx();
+    const s = settings.use(["mode", "hideSidebars", "compactChat", "hideNitro", "focusMode"]);
+    const Row = (p: { k: BoolKey; label: string; }) => (
+        <label style={{ display: "flex", gap: 10, alignItems: "center", cursor: "pointer", padding: "6px 0" }}>
+            <input type="checkbox" checked={!!s[p.k]} onChange={e => { settings.store[p.k] = e.target.checked; apply(); }} style={{ accentColor: "#9aa4b2", width: 18, height: 18 }} />
+            <span>{p.label}</span>
+        </label>
+    );
     return (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ fontWeight: 600 }}>Accounts / الحسابات ({(list ?? []).length})</div>
-            <div style={{ opacity: 0.7, fontSize: 13 }}>Each account runs in its own window with its own login, side by side.</div>
-            {(list ?? []).map(p => (
-                <div key={p.name} style={{ ...row, outline: p.active ? "1px solid #7c3aed" : "none" }}>
-                    {p.avatar
-                        ? <img src={p.avatar} width={36} height={36} style={{ borderRadius: "50%" }} />
-                        : <div style={{ width: 36, height: 36, borderRadius: "50%", background: "#7c3aed", display: "grid", placeItems: "center", color: "#fff", fontWeight: 700 }}>{(p.globalName || p.username || p.name)[0]?.toUpperCase()}</div>}
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontWeight: 600 }}>{p.globalName || p.username || "(not logged in yet)"}</div>
-                        <div style={{ opacity: 0.65, fontSize: 12 }}>{p.username ? "@" + p.username + " · " : ""}{p.name}</div>
-                    </div>
-                    {p.active
-                        ? <span style={{ fontSize: 11, padding: "2px 8px", borderRadius: 6, background: "#7c3aed55" }}>Active</span>
-                        : <>
-                            <Button size="small" onClick={() => Native.openProfile(p.name)}>Open</Button>
-                            {confirm === p.name
-                                ? <Button size="small" variant="dangerPrimary" onClick={async () => { await Native.removeProfile(p.name); setConfirm(null); reload(); }}>Confirm delete</Button>
-                                : <Button size="small" variant="dangerSecondary" onClick={() => setConfirm(p.name)}>Remove</Button>}
-                        </>}
-                </div>
-            ))}
+            <div style={{ fontWeight: 600 }}>{t.perf}</div>
             <div style={{ display: "flex", gap: 8 }}>
-                <input
-                    value={name}
-                    placeholder="new account name (letters, numbers)"
-                    onChange={e => setName(e.target.value)}
-                    style={{ flex: 1, padding: "6px 8px", borderRadius: 6, border: "1px solid var(--background-modifier-accent, #444)", background: "var(--input-background, #1e1f22)", color: "inherit" }}
-                />
-                <Button
-                    size="small"
-                    disabled={!valid}
-                    onClick={async () => {
-                        if (await Native.openProfile(name)) {
-                            setName("");
-                            setTimeout(reload, 1500);
-                        }
-                    }}
-                >
-                    Add &amp; open
-                </Button>
+                {([["light", t.light], ["balanced", t.balanced], ["smooth", t.smooth]] as const).map(([v, label]) => (
+                    <Button key={v} size="small" variant={s.mode === v ? "primary" : "secondary"} onClick={() => { settings.store.mode = v as any; apply(); }}>{label}</Button>
+                ))}
             </div>
+            <Row k="hideSidebars" label={t.sb} />
+            <Row k="compactChat" label={t.compact} />
+            <Row k="hideNitro" label={t.nitro} />
+            <Row k="focusMode" label={t.focus} />
+            <div><Button size="small" onClick={() => location.reload()}>{t.reload}</Button></div>
         </div>
     );
 }
@@ -129,12 +119,12 @@ function ServerButton() {
             onMouseDown={e => { if (e.target === e.currentTarget) setOpen(false); }}
             style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.6)", display: "grid", placeItems: "center" }}
         >
-            <div style={{ width: 460, maxWidth: "92vw", maxHeight: "86vh", overflow: "auto", padding: 20, borderRadius: 14, background: "var(--background-primary, #313338)", color: "var(--text-normal, #fff)", boxShadow: "0 12px 40px rgba(0,0,0,.5)", border: "1px solid #7c3aed66" }}>
+            <div style={{ width: 460, maxWidth: "92vw", maxHeight: "86vh", overflow: "auto", padding: 20, borderRadius: 14, background: "var(--background-primary, #313338)", color: "var(--text-normal, #fff)", boxShadow: "0 12px 40px rgba(0,0,0,.5)", border: "1px solid #9aa4b266" }}>
                 <div style={{ display: "flex", alignItems: "center", marginBottom: 12 }}>
-                    <div style={{ flex: 1, fontSize: 18, fontWeight: 700 }}>Serocord · Accounts</div>
-                    <Button size="small" variant="secondary" onClick={() => setOpen(false)}>Close</Button>
+                    <div style={{ flex: 1, fontSize: 18, fontWeight: 700 }}>Serocord</div>
+                    <Button size="small" variant="secondary" onClick={() => setOpen(false)}>{tx().close}</Button>
                 </div>
-                <Accounts />
+                <Quick />
                 <div style={{ textAlign: "center", opacity: 0.6, fontSize: 12, paddingTop: 12 }}>made by hoj2el</div>
             </div>
         </div>,
@@ -151,7 +141,7 @@ function ServerButton() {
 const settings = definePluginSettings({
     serverButton: {
         type: OptionType.BOOLEAN,
-        description: "Show the Serocord button above the server list (opens the accounts window)",
+        description: "Show the Serocord quick-settings button above the server list",
         default: true,
     },
     language: {
@@ -194,10 +184,9 @@ const settings = definePluginSettings({
             </Button>
         ),
     },
-    accounts: {
-        type: OptionType.COMPONENT,
-        component: () => <Accounts />,
-    },
+    compactChat: { type: OptionType.BOOLEAN, description: "Compact chat spacing", default: false, onChange: () => apply() },
+    hideNitro: { type: OptionType.BOOLEAN, description: "Hide Nitro and Shop upsells", default: true, onChange: () => apply() },
+    focusMode: { type: OptionType.BOOLEAN, description: "Focus mode: hide the server list", default: false, onChange: () => apply() },
 });
 
 
@@ -230,7 +219,7 @@ function SerocordPanel() {
     return (
         <div style={{ padding: "8px 4px", maxWidth: 680 }}>
             <div style={{ fontSize: 22, fontWeight: 700 }}>Serocord</div>
-            <div style={{ opacity: 0.65, marginBottom: 16 }}>Language, performance, and accounts. Made by hoj2el.</div>
+            <div style={{ opacity: 0.65, marginBottom: 16 }}>Language, performance, and quick tools. Made by hoj2el.</div>
 
             <div style={box}>
                 <div style={{ fontWeight: 600, marginBottom: 8 }}>Language / اللغة</div>
@@ -270,7 +259,7 @@ function SerocordPanel() {
                 <Button size="small" onClick={() => location.reload()}>Reload the interface (Ctrl+R)</Button>
             </div>
 
-            <div style={box}><Accounts /></div>
+            <div style={box}><Quick /></div>
             <div style={{ textAlign: "center", opacity: 0.6, fontSize: 12, padding: "8px 0" }}>Serocord · made by hoj2el</div>
         </div>
     );
@@ -278,7 +267,7 @@ function SerocordPanel() {
 
 export default definePlugin({
     name: "Serocord",
-    description: "Serocord settings: language, performance mode, hide side panels, multi-account launcher.",
+    description: "Serocord settings: language, performance mode, hide side panels, quick tools.",
     authors: [{ name: "Serocord", id: 0n }],
     tags: ["Appearance", "Utility"],
     enabledByDefault: true,
@@ -294,18 +283,6 @@ export default definePlugin({
         });
         addServerListElement(ServerListRenderPosition.Above, ServerButton);
         apply();
-        // Remember who is logged in to this profile so the account list can show it.
-        const save = () => {
-            const u: any = UserStore?.getCurrentUser?.();
-            if (!u) return false;
-            const avatar = u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=64` : "";
-            Native?.saveInfo({ username: u.username, globalName: u.globalName ?? "", avatar }).catch(() => { });
-            return true;
-        };
-        if (!save()) {
-            let tries = 0;
-            const t = setInterval(() => { if (save() || ++tries > 30) clearInterval(t); }, 2000);
-        }
     },
     stop() {
         removeServerListElement(ServerListRenderPosition.Above, ServerButton);
