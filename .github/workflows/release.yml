@@ -1,0 +1,31 @@
+name: Release
+# Push a tag like v1.2.0 and this builds Serocord-Setup.exe and publishes it as a GitHub Release.
+# Installed copies check the latest release on startup and offer to update.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set version and update repo from the tag
+        shell: bash
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          sed -i "s/^version = \".*\"/version = \"$VER\"/" Cargo.toml
+          sed -i "s|OWNER/REPO|${GITHUB_REPOSITORY}|" src/main.rs
+          sed -i "s/!define VERSION \".*\"/!define VERSION \"$VER\"/; s/VIProductVersion \".*\"/VIProductVersion \"$VER.0\"/" installer/setup.nsi
+      - run: cargo build --release
+      - run: choco install nsis -y --no-progress
+      - name: Build installer
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\NSIS\makensis.exe" /DBIN="..\target\release" installer\setup.nsi
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: installer/Serocord-Setup.exe
+          generate_release_notes: true

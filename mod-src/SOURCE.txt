@@ -1,0 +1,1 @@
+Equicord b7d4539 + plugins from viciouscal/Vencord e0fce6b

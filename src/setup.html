@@ -1,0 +1,106 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none;
+    font-family: "Segoe UI", Tahoma, sans-serif; }
+  #card { position: absolute; inset: 8px; border-radius: 24px; overflow: hidden; color: #44444c;
+    background: radial-gradient(120% 90% at 100% 0%, #ffffff, transparent 60%),
+                radial-gradient(120% 90% at 0% 100%, #d9d9e0, transparent 60%), #eeeef2;
+    box-shadow: 0 12px 40px #0006, inset 0 0 0 1px #00000012; }
+  .page { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 0 36px; }
+  .page.on { display: flex; }
+  #logo { width: 96px; height: 96px; border-radius: 26px; box-shadow: 0 10px 30px #00000040; animation: float 3s ease-in-out infinite; }
+  @keyframes float { 50% { transform: translateY(-6px); } }
+  h1 { margin: 4px 0 0; font-size: 28px; font-weight: 800;
+    background: linear-gradient(90deg, #4a4a53, #8a8a94); -webkit-background-clip: text; color: transparent; }
+  p { margin: 0; color: #6b6b75; font-size: 14px; text-align: center; line-height: 1.6; }
+  .opt { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 380px; padding: 10px 14px; border-radius: 12px;
+    background: #00000009; cursor: pointer; font-size: 14px; }
+  .opt small { display: block; color: #85858f; font-size: 12px; margin-top: 2px; }
+  .opt input { accent-color: #6f6f7a; width: 18px; height: 18px; }
+  button { border: 0; border-radius: 12px; padding: 11px 34px; color: #fff; cursor: pointer; font: 700 15px "Segoe UI", sans-serif;
+    background: linear-gradient(135deg, #8d8d98, #5f5f69); box-shadow: 0 6px 18px #0003; }
+  button:hover { filter: brightness(1.1); }
+  button.ghost { background: #00000012; color: #55555e; box-shadow: none; }
+  #bar { width: 72%; height: 7px; border-radius: 7px; background: #0000001a; overflow: hidden; }
+  #fill { height: 100%; width: 4%; border-radius: 7px; background: linear-gradient(90deg, #a4a4af, #62626c); transition: width .35s ease; }
+  #st { font-size: 13px; color: #6b6b75; min-height: 18px; text-align: center; }
+  #lang { position: absolute; top: 14px; right: 18px; display: flex; gap: 4px; direction: ltr; background: #0000000c; border-radius: 10px; padding: 3px; z-index: 5; }
+  #lang span { padding: 4px 10px; border-radius: 8px; font-size: 12px; cursor: pointer; color: #6b6b75; }
+  #lang span.on { background: linear-gradient(135deg, #8d8d98, #5f5f69); color: #fff; }
+  #x { position: absolute; top: 14px; left: 18px; width: 28px; height: 28px; border-radius: 8px; text-align: center; line-height: 28px; cursor: pointer; color: #6b6b75; z-index: 5; }
+  #x:hover { background: #00000012; }
+  #credit { position: absolute; bottom: 12px; width: 100%; text-align: center; font-size: 11px; color: #00000066; }
+  .err #st2 { color: #c0392b; }
+</style>
+</head>
+<body>
+<div id="card">
+  <div id="x" title="Close">✕</div>
+  <div id="lang"><span data-l="ar">العربية</span><span data-l="en">English</span></div>
+
+  <div class="page on" id="p1">
+    <img id="logo" src="data:image/png;base64,{{ICON}}" alt="">
+    <h1>Serocord</h1>
+    <p id="sub"></p>
+    <label class="opt"><input type="checkbox" id="o_desk" checked><span id="t_desk"></span></label>
+    <label class="opt"><input type="checkbox" id="o_auto" checked><span id="t_auto"></span></label>
+    <button id="go"></button>
+  </div>
+
+  <div class="page" id="p2">
+    <img src="data:image/png;base64,{{ICON}}" width="72" height="72" style="border-radius:20px" alt="">
+    <h1 id="t_ing"></h1>
+    <div id="bar"><div id="fill"></div></div>
+    <div id="st"></div>
+  </div>
+
+  <div class="page" id="p3">
+    <img src="data:image/png;base64,{{ICON}}" width="84" height="84" style="border-radius:22px" alt="">
+    <h1 id="t_done"></h1>
+    <p id="t_done2"></p>
+    <button id="launch"></button>
+    <button class="ghost" id="close2"></button>
+  </div>
+
+  <div class="page" id="p4">
+    <h1 id="t_err"></h1>
+    <p id="st2"></p>
+    <button class="ghost" id="close3"></button>
+  </div>
+  <div id="credit">Serocord v{{VERSION}} · made by hoj2el</div>
+</div>
+<script>
+  const T = {
+    ar: { sub: "ديسكورد الرسمي مع أكثر من 350 بلقن، وواجهة عربية، وحسابات متعددة.", desk: "اختصار على سطح المكتب", auto: "تشغيل Serocord مع ويندوز بدل ديسكورد",
+          go: "تثبيت", ing: "جاري التثبيت…", done: "جاهز ✨", done2: "تم تثبيت Serocord بنجاح.", launch: "تشغيل الحين", close: "إغلاق", err: "صار خطأ" },
+    en: { sub: "Official Discord with 350+ plugins, an Arabic UI, and multiple accounts.", desk: "Desktop shortcut", auto: "Start Serocord with Windows instead of Discord",
+          go: "Install", ing: "Installing…", done: "Ready ✨", done2: "Serocord was installed successfully.", launch: "Launch now", close: "Close", err: "Something went wrong" },
+  };
+  let lang = "{{LANG}}";
+  const $ = (id) => document.getElementById(id);
+  const send = (m) => { try { window.ipc.postMessage(m); } catch (_) {} };
+  const applyLang = () => {
+    const t = T[lang];
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    $("sub").textContent = t.sub; $("t_desk").textContent = t.desk; $("t_auto").textContent = t.auto;
+    $("go").textContent = t.go; $("t_ing").textContent = t.ing; $("t_done").textContent = t.done; $("t_done2").textContent = t.done2;
+    $("launch").textContent = t.launch; $("close2").textContent = t.close; $("close3").textContent = t.close; $("t_err").textContent = t.err;
+    document.querySelectorAll("#lang span").forEach((s) => s.classList.toggle("on", s.dataset.l === lang));
+    $("x").style.cssText = lang === "ar" ? "left:18px;right:auto" : "right:18px;left:auto";
+    $("lang").style.cssText = lang === "ar" ? "right:18px;left:auto" : "left:18px;right:auto";
+  };
+  const show = (id) => { document.querySelectorAll(".page").forEach((p) => p.classList.toggle("on", p.id === id)); };
+  document.querySelectorAll("#lang span").forEach((s) => s.onclick = () => { lang = s.dataset.l; applyLang(); send("lang:" + lang); });
+  $("go").onclick = () => { show("p2"); send("install:" + JSON.stringify({ desktop: $("o_desk").checked, autostart: $("o_auto").checked })); };
+  $("launch").onclick = () => send("launch");
+  ["x", "close2", "close3"].forEach((i) => $(i).onclick = () => send("close"));
+  $("card").addEventListener("mousedown", (e) => { if (e.button === 0 && !e.target.closest("button,.opt,#lang,#x")) send("drag"); });
+  window.setStatus = (t, p) => { $("st").textContent = t; $("fill").style.width = Math.max(4, p) + "%"; if (p >= 100) show("p3"); };
+  window.fail = (t) => { $("st2").textContent = t; show("p4"); };
+  applyLang();
+</script>
+</body>
+</html>

@@ -1,0 +1,92 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none;
+    font-family: "Segoe UI", Tahoma, sans-serif; }
+  #card { position: absolute; inset: 8px; border-radius: 22px; overflow: hidden; color: #44444c;
+    background: radial-gradient(120% 90% at 100% 0%, #ffffff, transparent 60%),
+                radial-gradient(120% 90% at 0% 100%, #d9d9e0, transparent 60%), #eeeef2;
+    box-shadow: 0 12px 40px #0006, inset 0 0 0 1px #00000012;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+  #logo { width: 92px; height: 92px; border-radius: 24px; box-shadow: 0 10px 30px #00000040;
+    animation: float 3s ease-in-out infinite; }
+  @keyframes float { 50% { transform: translateY(-6px); } }
+  h1 { margin: 6px 0 0; font-size: 22px; font-weight: 800; letter-spacing: .3px;
+    background: linear-gradient(90deg, #4a4a53, #8a8a94); -webkit-background-clip: text; color: transparent; }
+  #st { font-size: 13px; color: #6b6b75; min-height: 18px; text-align: center; padding: 0 24px; }
+  #bar { width: 70%; height: 6px; border-radius: 6px; background: #0000001a; overflow: hidden; }
+  #fill { height: 100%; width: 4%; border-radius: 6px; background: linear-gradient(90deg, #a4a4af, #62626c);
+    transition: width .35s ease; }
+  #ver { position: absolute; bottom: 10px; left: 14px; font-size: 11px; color: #00000066; }
+  #lang { position: absolute; top: 12px; right: 16px; display: flex; gap: 4px; direction: ltr;
+    background: #0000000c; border-radius: 10px; padding: 3px; }
+  #lang span { padding: 4px 10px; border-radius: 8px; font-size: 12px; cursor: pointer; color: #6b6b75; }
+  #lang span.on { background: linear-gradient(135deg, #8d8d98, #5f5f69); color: #fff; }
+  #pick { display: none; gap: 10px; margin-top: 6px; }
+  #pick button { padding: 10px 22px; font-size: 15px; }
+  .choosing #bar, .choosing #lang { display: none; }
+  .choosing #pick { display: flex; }
+  #btns { display: none; gap: 8px; margin-top: 4px; }
+  button { border: 0; border-radius: 9px; padding: 7px 16px; color: #fff; cursor: pointer; font: 600 13px "Segoe UI", sans-serif;
+    background: linear-gradient(135deg, #8d8d98, #5f5f69); }
+  button.ghost { background: #00000012; }
+  .err #st { color: #c0392b; }
+  .err #fill { background: #da373c; }
+</style>
+</head>
+<body>
+<div id="card">
+  <img id="logo" src="data:image/png;base64,{{ICON}}" alt="">
+  <h1>Serocord</h1>
+  <div id="st"></div>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="pick"><button data-l="ar">العربية</button><button data-l="en">English</button></div>
+  <div id="btns"><button id="retry"></button><button class="ghost" id="close"></button></div>
+  <div id="lang"><span data-l="ar">العربية</span><span data-l="en">English</span></div>
+  <div id="ver">v{{VERSION}} · made by hoj2el</div>
+</div>
+<script>
+  const T = { ar: { init: "جاري التشغيل…", retry: "إعادة المحاولة", close: "إغلاق" },
+              en: { init: "Starting…", retry: "Retry", close: "Close" } };
+  let lang = "{{LANG}}";
+  const applyLang = () => {
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    document.documentElement.lang = lang;
+    document.getElementById("retry").textContent = T[lang].retry;
+    document.getElementById("close").textContent = T[lang].close;
+    document.querySelectorAll("#lang span").forEach((s) => s.classList.toggle("on", s.dataset.l === lang));
+    const st = document.getElementById("st"); if (!st.textContent) st.textContent = T[lang].init;
+    document.getElementById("ver").style.cssText = lang === "ar" ? "left:14px;right:auto" : "right:14px;left:auto";
+  };
+  document.querySelectorAll("#lang span").forEach((s) => s.onclick = (e) => {
+    e.stopPropagation(); lang = s.dataset.l; applyLang(); send("lang:" + lang);
+  });
+  const send = (m) => { try { window.ipc.postMessage(m); } catch (_) {} };
+  const card = document.getElementById("card");
+  window.setStatus = (t, p) => {
+    card.classList.remove("err"); document.getElementById("btns").style.display = "none";
+    document.getElementById("st").textContent = t;
+    document.getElementById("fill").style.width = Math.max(4, p) + "%";
+  };
+  window.fail = (t) => {
+    card.classList.add("err");
+    document.getElementById("st").textContent = t;
+    document.getElementById("btns").style.display = "flex";
+  };
+  window.choose = () => {
+    card.classList.add("choosing");
+    document.getElementById("st").textContent = "اختر اللغة · Choose language";
+  };
+  document.querySelectorAll("#pick button").forEach((b) => b.onclick = () => {
+    lang = b.dataset.l; card.classList.remove("choosing");
+    document.getElementById("st").textContent = ""; applyLang(); send("lang:" + lang);
+  });
+  applyLang();
+  document.getElementById("retry").onclick = () => send("retry");
+  document.getElementById("close").onclick = () => send("close");
+  card.addEventListener("mousedown", (e) => { if (e.button === 0 && !e.target.closest("button,#lang")) send("drag"); });
+</script>
+</body>
+</html>
