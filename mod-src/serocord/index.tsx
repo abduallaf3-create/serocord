@@ -153,14 +153,19 @@ function UpdateBanner() {
         return () => { dead = true; clearTimeout(first); clearInterval(every); };
     }, []);
     if (!rel || hidden) return null;
+    const nd: any = { WebkitAppRegion: "no-drag" };
+    const btn = (primary: boolean): React.CSSProperties => ({
+        ...nd, cursor: "pointer", border: primary ? "none" : "1px solid rgba(255,255,255,.7)", borderRadius: 4, padding: "2px 12px", fontSize: 13, fontWeight: 600,
+        background: primary ? "#fff" : "transparent", color: primary ? "#5865f2" : "#fff",
+    });
     return ReactDOM.createPortal(
-        <div style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 10001, display: "flex", gap: 12, alignItems: "center", justifyContent: "center", padding: "6px 12px", background: "linear-gradient(90deg,#6b7280,#9aa4b2)", color: "#fff", fontSize: 14, boxShadow: "0 2px 8px rgba(0,0,0,.35)" }}>
+        <div style={{ ...nd, position: "fixed", top: 3, left: "50%", transform: "translateX(-50%)", zIndex: 2147483000, display: "flex", gap: 10, alignItems: "center", padding: "3px 6px 3px 14px", borderRadius: 8, background: "var(--brand-500, #5865f2)", color: "#fff", fontSize: 13, boxShadow: "0 2px 10px rgba(0,0,0,.4)", whiteSpace: "nowrap" }}>
             <span style={{ fontWeight: 600 }}>
                 {busy || (ar ? `يوجد تحديث جديد لـ Serocord (${rel.tag})` : `A new Serocord update is available (${rel.tag})`)}
             </span>
             {!busy && <>
-                <Button size="small" onClick={async () => { setBusy(ar ? "جاري التنزيل… سيُغلق Serocord ويُثبّت" : "Downloading… Serocord will close and install"); if (!(await Native.installUpdate(rel.asset))) setBusy(ar ? "تعذّر التنزيل" : "Download failed"); }}>{ar ? "تحديث الآن" : "Update now"}</Button>
-                <Button size="small" variant="secondary" onClick={() => setHidden(true)}>{ar ? "لاحقاً" : "Later"}</Button>
+                <button style={btn(true)} onClick={async () => { setBusy(ar ? "جاري التنزيل… سيُغلق Serocord ويُثبّت" : "Downloading… Serocord will close and install"); if (!(await Native.installUpdate(rel.asset))) setBusy(ar ? "تعذّر التنزيل" : "Download failed"); }}>{ar ? "تحديث الآن" : "Update now"}</button>
+                <button style={btn(false)} onClick={() => setHidden(true)}>{ar ? "لاحقاً" : "Later"}</button>
             </>}
         </div>,
         document.body
