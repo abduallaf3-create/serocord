@@ -45,6 +45,20 @@ const CSS_FOCUS = `
 nav[aria-label*="erver"], nav[class*="guilds_"] { display: none !important; }
 `;
 
+function animCss(): string {
+    const s = settings.store;
+    const base = (ms: number) => `
+*, *::before, *::after { transition-duration: ${ms}ms !important; transition-delay: 0s !important; animation-duration: ${ms}ms !important; animation-delay: 0s !important; scroll-behavior: auto !important; }
+`;
+    if (s.animation === "none") return base(0);
+    if (s.animation === "serocord") return base(110) + `[class*="scroller_"] { scroll-behavior: auto !important; }\n`;
+    if (s.animation === "custom") {
+        const ms = Math.max(0, Math.min(500, Number(s.animMs) || 0));
+        return base(ms) + (s.animLoop ? "" : `*, *::before, *::after { animation-iteration-count: 1 !important; }\n`);
+    }
+    return "";
+}
+
 function apply() {
     const s = settings.store;
     let css = "";
@@ -55,6 +69,7 @@ function apply() {
     if (s.compactChat) css += CSS_COMPACT;
     if (s.hideNitro) css += CSS_NITRO;
     if (s.focusMode) css += CSS_FOCUS;
+    css += animCss();
     let el = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
     if (!css) return el?.remove();
     if (!el) {
@@ -72,15 +87,15 @@ function setLanguage(v: string) {
 }
 
 const TXT = {
-    ar: { close: "إغلاق", perf: "الأداء", light: "خفيف", balanced: "متوازن", smooth: "سلس", sb: "إخفاء اللوحات الجانبية", compact: "محادثة مضغوطة", nitro: "إخفاء إعلانات Nitro والمتجر", focus: "وضع التركيز (إخفاء قائمة السيرفرات)", reload: "إعادة تحميل الواجهة" },
-    en: { close: "Close", perf: "Performance", light: "Light", balanced: "Balanced", smooth: "Smooth", sb: "Hide side panels", compact: "Compact chat", nitro: "Hide Nitro & Shop upsells", focus: "Focus mode (hide server list)", reload: "Reload the interface" },
+    ar: { anim: "الأنميشن", aAuto: "حسب الأداء", aNone: "بدون", aSero: "Serocord", aCustom: "مخصص", ms: "مدة الحركة (م.ث)", loop: "إبقاء الحركات المتكررة (التحميل)", close: "إغلاق", perf: "الأداء", light: "خفيف", balanced: "متوازن", smooth: "سلس", sb: "إخفاء اللوحات الجانبية", compact: "محادثة مضغوطة", nitro: "إخفاء إعلانات Nitro والمتجر", focus: "وضع التركيز (إخفاء قائمة السيرفرات)", reload: "إعادة تحميل الواجهة" },
+    en: { anim: "Animations", aAuto: "Follow mode", aNone: "None", aSero: "Serocord", aCustom: "Custom", ms: "Animation length (ms)", loop: "Keep looping animations (spinners)", close: "Close", perf: "Performance", light: "Light", balanced: "Balanced", smooth: "Smooth", sb: "Hide side panels", compact: "Compact chat", nitro: "Hide Nitro & Shop upsells", focus: "Focus mode (hide server list)", reload: "Reload the interface" },
 };
 const tx = () => TXT[(settings.store.language as "ar" | "en") === "en" ? "en" : "ar"];
 
 type BoolKey = "hideSidebars" | "compactChat" | "hideNitro" | "focusMode";
 function Quick() {
     const t = tx();
-    const s = settings.use(["mode", "hideSidebars", "compactChat", "hideNitro", "focusMode"]);
+    const s = settings.use(["mode", "hideSidebars", "compactChat", "hideNitro", "focusMode", "animation", "animMs", "animLoop"]);
     const Row = (p: { k: BoolKey; label: string; }) => (
         <label style={{ display: "flex", gap: 10, alignItems: "center", cursor: "pointer", padding: "6px 0" }}>
             <input type="checkbox" checked={!!s[p.k]} onChange={e => { settings.store[p.k] = e.target.checked; apply(); }} style={{ accentColor: "#9aa4b2", width: 18, height: 18 }} />
@@ -95,6 +110,21 @@ function Quick() {
                     <Button key={v} size="small" variant={s.mode === v ? "primary" : "secondary"} onClick={() => { settings.store.mode = v as any; apply(); }}>{label}</Button>
                 ))}
             </div>
+            <div style={{ fontWeight: 600, marginTop: 4 }}>{t.anim}</div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {([["auto", t.aAuto], ["none", t.aNone], ["serocord", t.aSero], ["custom", t.aCustom]] as const).map(([v, label]) => (
+                    <Button key={v} size="small" variant={s.animation === v ? "primary" : "secondary"} onClick={() => { settings.store.animation = v as any; apply(); }}>{label}</Button>
+                ))}
+            </div>
+            {s.animation === "custom" && <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <label style={{ fontSize: 13 }}>{t.ms}: <b>{Number(s.animMs) || 0}</b>
+                    <input type="range" min={0} max={500} step={10} value={Number(s.animMs) || 0} onChange={e => { settings.store.animMs = Number(e.target.value); apply(); }} style={{ width: "100%", accentColor: "#9aa4b2" }} />
+                </label>
+                <label style={{ display: "flex", gap: 10, alignItems: "center", cursor: "pointer", fontSize: 13 }}>
+                    <input type="checkbox" checked={!!s.animLoop} onChange={e => { settings.store.animLoop = e.target.checked; apply(); }} style={{ accentColor: "#9aa4b2", width: 16, height: 16 }} />
+                    <span>{t.loop}</span>
+                </label>
+            </div>}
             <Row k="hideSidebars" label={t.sb} />
             <Row k="compactChat" label={t.compact} />
             <Row k="hideNitro" label={t.nitro} />
@@ -218,6 +248,19 @@ const settings = definePluginSettings({
             </Button>
         ),
     },
+    animation: {
+        type: OptionType.SELECT,
+        description: "Animations: follow performance mode, none, Serocord's calm preset, or custom",
+        options: [
+            { label: "Follow performance mode", value: "auto", default: true },
+            { label: "No animations", value: "none" },
+            { label: "Serocord (short and calm)", value: "serocord" },
+            { label: "Custom", value: "custom" },
+        ],
+        onChange: () => apply(),
+    },
+    animMs: { type: OptionType.NUMBER, description: "Custom animation length in milliseconds (0-500)", default: 120, onChange: () => apply() },
+    animLoop: { type: OptionType.BOOLEAN, description: "Custom: keep looping animations (spinners, pulses)", default: true, onChange: () => apply() },
     compactChat: { type: OptionType.BOOLEAN, description: "Compact chat spacing", default: false, onChange: () => apply() },
     hideNitro: { type: OptionType.BOOLEAN, description: "Hide Nitro and Shop upsells", default: true, onChange: () => apply() },
     focusMode: { type: OptionType.BOOLEAN, description: "Focus mode: hide the server list", default: false, onChange: () => apply() },
