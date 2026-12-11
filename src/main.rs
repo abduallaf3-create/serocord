@@ -452,6 +452,7 @@ fn launch_discord() -> Result<(), String> {
         .env("SEROCORD_PROFILE", cur_profile())
         .env("SEROCORD_EXE", std::env::current_exe().unwrap_or_default())
         .env("SEROCORD_VERSION", env!("CARGO_PKG_VERSION"))
+        .env("SEROCORD_STARTUP", if std::env::args().any(|a| a == "--startup") { "1" } else { "0" })
         .spawn()
         .map(|_| ())
         .map_err(err)

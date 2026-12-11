@@ -209,3 +209,62 @@ export async function pinToSerocord(_: IpcMainInvokeEvent): Promise<boolean> {
         return true;
     } catch { return false; }
 }
+
+export async function getMemory(_: IpcMainInvokeEvent): Promise<number> {
+    const { app } = require("electron") as typeof import("electron");
+    // workingSetSize is in KB
+    return Math.round(app.getAppMetrics().reduce((n, m) => n + (m.memory?.workingSetSize ?? 0), 0) / 1024);
+}
+
+export async function clearCache(_: IpcMainInvokeEvent): Promise<boolean> {
+    try {
+        const { session } = require("electron") as typeof import("electron");
+        await session.defaultSession.clearCache();
+        await session.defaultSession.clearCodeCaches({});
+        return true;
+    } catch { return false; }
+}
+
+function settingsFile(): string | null {
+    const { join } = require("path") as typeof import("path");
+    const d = process.env.EQUICORD_USER_DATA_DIR;
+    return d ? join(d, "settings", "settings.json") : null;
+}
+
+export async function exportSettings(_: IpcMainInvokeEvent): Promise<string> {
+    const { dialog } = require("electron") as typeof import("electron");
+    const fs = require("fs") as typeof import("fs");
+    const src = settingsFile();
+    if (!src || !fs.existsSync(src)) return "none";
+    const r = await dialog.showSaveDialog({ title: "Serocord backup", defaultPath: "serocord-settings.json", filters: [{ name: "JSON", extensions: ["json"] }] });
+    if (r.canceled || !r.filePath) return "cancel";
+    fs.copyFileSync(src, r.filePath);
+    return "ok";
+}
+
+export async function importSettings(_: IpcMainInvokeEvent): Promise<string> {
+    const { dialog } = require("electron") as typeof import("electron");
+    const fs = require("fs") as typeof import("fs");
+    const dst = settingsFile();
+    if (!dst) return "none";
+    const r = await dialog.showOpenDialog({ title: "Serocord backup", properties: ["openFile"], filters: [{ name: "JSON", extensions: ["json"] }] });
+    if (r.canceled || !r.filePaths[0]) return "cancel";
+    try {
+        const text = fs.readFileSync(r.filePaths[0], "utf8");
+        if (text.length > 5_000_000) return "bad";
+        const parsed = JSON.parse(text);
+        if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return "bad";
+        if (fs.existsSync(dst)) fs.copyFileSync(dst, dst + ".bak");
+        fs.writeFileSync(dst, text);
+        return "ok";
+    } catch { return "bad"; }
+}
+
+export async function isStartup(_: IpcMainInvokeEvent): Promise<boolean> {
+    return process.env.SEROCORD_STARTUP === "1";
+}
+
+export async function minimizeMain(_: IpcMainInvokeEvent): Promise<void> {
+    const { BrowserWindow } = require("electron") as typeof import("electron");
+    BrowserWindow.getAllWindows().filter(w => !w.isDestroyed() && w.isVisible()).forEach(w => w.minimize());
+}

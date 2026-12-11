@@ -45,6 +45,32 @@ const CSS_FOCUS = `
 nav[aria-label*="erver"], nav[class*="guilds_"] { display: none !important; }
 `;
 
+const THEMES: Record<string, string> = {
+    silver: "#2f3136|#26282c|#1f2023|#3a3d42|#e6e8eb",
+    amoled: "#000000|#000000|#000000|#0d0d0d|#f2f3f5",
+    midnight: "#0b1020|#090d1a|#070a14|#141b33|#e6ecff",
+};
+function themeCss(): string {
+    const t = THEMES[settings.store.theme as string];
+    if (!t) return "";
+    const [p, sec, ter, hov, txt] = t.split("|");
+    return `
+:root, .theme-dark, .theme-darker, .theme-midnight, .visual-refresh {
+  --background-primary: ${p} !important; --background-secondary: ${sec} !important; --background-secondary-alt: ${sec} !important;
+  --background-tertiary: ${ter} !important; --background-floating: ${sec} !important; --chat-background: ${p} !important;
+  --background-base-lowest: ${ter} !important; --background-base-lower: ${sec} !important; --background-base-low: ${p} !important;
+  --background-surface-high: ${hov} !important; --background-surface-higher: ${hov} !important;
+  --background-modifier-hover: ${hov}99 !important; --channeltextarea-background: ${hov} !important;
+  --text-normal: ${txt} !important; --text-default: ${txt} !important;
+}
+`;
+}
+function hideCss(): string {
+    const raw = String(settings.store.customHide ?? "");
+    const sels = raw.split(/\n/).map(x => x.trim()).filter(x => x && x.length < 200 && !/[{};@\\]/.test(x));
+    return sels.length ? sels.join(",\n") + " { display: none !important; }\n" : "";
+}
+
 function animCss(): string {
     const s = settings.store;
     const base = (ms: number) => `
@@ -70,6 +96,8 @@ function apply() {
     if (s.hideNitro) css += CSS_NITRO;
     if (s.focusMode) css += CSS_FOCUS;
     css += animCss();
+    css += themeCss();
+    css += hideCss();
     let el = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
     if (!css) return el?.remove();
     if (!el) {
@@ -172,9 +200,99 @@ function UpdateBanner() {
     );
 }
 
+function inQuiet(): boolean {
+    const s = settings.store;
+    if (!s.dnd) return false;
+    const m = (v: string) => { const [h, mi] = String(v).split(":").map(Number); return (h || 0) * 60 + (mi || 0); };
+    const now = new Date(); const cur = now.getHours() * 60 + now.getMinutes();
+    const a = m(s.dndFrom as string), b = m(s.dndTo as string);
+    return a <= b ? cur >= a && cur < b : cur >= a || cur < b;
+}
+
+let origNotification: typeof Notification | null = null;
+function installQuiet() {
+    if (origNotification) return;
+    origNotification = window.Notification;
+    const Orig = origNotification;
+    const Fake: any = function (this: any, title: string, opts?: NotificationOptions) {
+        if (inQuiet()) return { close() { }, addEventListener() { }, removeEventListener() { }, onclick: null } as any;
+        return new Orig(title, opts);
+    };
+    Fake.prototype = Orig.prototype;
+    Object.defineProperty(Fake, "permission", { get: () => Orig.permission });
+    Fake.requestPermission = (...a: any[]) => (Orig.requestPermission as any)(...a);
+    window.Notification = Fake;
+}
+function removeQuiet() {
+    if (origNotification) window.Notification = origNotification;
+    origNotification = null;
+}
+
+const MODE_ORDER = ["light", "balanced", "smooth"] as const;
+function onKey(e: KeyboardEvent) {
+    if (!settings.store.shortcuts || !e.ctrlKey || !e.shiftKey) return;
+    if (e.code === "KeyS") { e.preventDefault(); window.dispatchEvent(new Event("serocord-toggle")); }
+    if (e.code === "KeyP") {
+        e.preventDefault();
+        const i = MODE_ORDER.indexOf(settings.store.mode as any);
+        settings.store.mode = MODE_ORDER[(i + 1) % MODE_ORDER.length] as any;
+        apply();
+    }
+}
+
+function Tools() {
+    const ar = (settings.store.language as string) !== "en";
+    const [mb, setMb] = useState<number | null>(null);
+    const [msg, setMsg] = useState("");
+    const refresh = () => Native?.getMemory().then(setMb).catch(() => { });
+    React.useEffect(() => { refresh(); const t = setInterval(refresh, 5000); return () => clearInterval(t); }, []);
+    const L = ar
+        ? { mem: "استهلاك الذاكرة", clear: "تنظيف الكاش", cleared: "تم تنظيف الكاش ✓", exp: "حفظ نسخة احتياطية", imp: "استرجاع نسخة", impOk: "تم الاسترجاع، جاري إعادة التحميل…", bad: "الملف غير صالح", saved: "تم الحفظ ✓", quiet: "ساعات الهدوء (إخفاء إشعارات سطح المكتب)", from: "من", to: "إلى", theme: "الثيم", minimized: "التشغيل مصغّراً مع ويندوز", hide: "عناصر إضافية للإخفاء (محدد CSS في كل سطر)" }
+        : { mem: "Memory use", clear: "Clear cache", cleared: "Cache cleared ✓", exp: "Save backup", imp: "Restore backup", impOk: "Restored, reloading…", bad: "Invalid file", saved: "Saved ✓", quiet: "Quiet hours (hide desktop notification pop-ups)", from: "From", to: "To", theme: "Theme", minimized: "Start minimized with Windows", hide: "Extra things to hide (one CSS selector per line)" };
+    const s = settings.use(["theme", "dnd", "dndFrom", "dndTo", "startMinimized", "customHide", "shortcuts"]);
+    const inp: React.CSSProperties = { padding: "5px 8px", borderRadius: 6, border: "1px solid var(--background-modifier-accent, #444)", background: "var(--input-background, #1e1f22)", color: "inherit" };
+    return (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ fontWeight: 600 }}>{L.theme}</div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {([["discord", "Discord"], ["silver", "Silver"], ["amoled", "AMOLED"], ["midnight", "Midnight"]] as const).map(([v, label]) => (
+                    <Button key={v} size="small" variant={s.theme === v ? "primary" : "secondary"} onClick={() => { settings.store.theme = v as any; apply(); }}>{label}</Button>
+                ))}
+            </div>
+            <div style={{ fontWeight: 600, marginTop: 4 }}>{L.mem}: {mb == null ? "…" : `${mb} MB`}</div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <Button size="small" variant="secondary" onClick={async () => { setMsg((await Native.clearCache()) ? L.cleared : L.bad); refresh(); }}>{L.clear}</Button>
+                <Button size="small" variant="secondary" onClick={async () => { const r = await Native.exportSettings(); if (r === "ok") setMsg(L.saved); }}>{L.exp}</Button>
+                <Button size="small" variant="secondary" onClick={async () => { const r = await Native.importSettings(); if (r === "ok") { setMsg(L.impOk); setTimeout(() => location.reload(), 1200); } else if (r === "bad") setMsg(L.bad); }}>{L.imp}</Button>
+            </div>
+            <label style={{ display: "flex", gap: 10, alignItems: "center", cursor: "pointer", marginTop: 4 }}>
+                <input type="checkbox" checked={!!s.dnd} onChange={e => { settings.store.dnd = e.target.checked; }} style={{ accentColor: "#9aa4b2", width: 18, height: 18 }} />
+                <span>{L.quiet}</span>
+            </label>
+            {s.dnd && <div style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
+                {L.from} <input type="time" value={String(s.dndFrom)} onChange={e => { settings.store.dndFrom = e.target.value; }} style={inp} />
+                {L.to} <input type="time" value={String(s.dndTo)} onChange={e => { settings.store.dndTo = e.target.value; }} style={inp} />
+            </div>}
+            <label style={{ display: "flex", gap: 10, alignItems: "center", cursor: "pointer" }}>
+                <input type="checkbox" checked={!!s.startMinimized} onChange={e => { settings.store.startMinimized = e.target.checked; }} style={{ accentColor: "#9aa4b2", width: 18, height: 18 }} />
+                <span>{L.minimized}</span>
+            </label>
+            <div style={{ fontWeight: 600, marginTop: 4 }}>{L.hide}</div>
+            <textarea value={String(s.customHide ?? "")} rows={3} onChange={e => { settings.store.customHide = e.target.value; apply(); }} placeholder={'[aria-label="Shop"]'} style={{ ...inp, fontFamily: "monospace", resize: "vertical" }} />
+            <div style={{ opacity: 0.65, fontSize: 12 }}>Ctrl+Shift+S · Ctrl+Shift+P</div>
+            {msg && <div style={{ fontSize: 13, padding: "6px 10px", borderRadius: 8, background: "#9aa4b233" }}>{msg}</div>}
+        </div>
+    );
+}
+
 function ServerButton() {
     const { serverButton } = settings.use(["serverButton"]);
     const [open, setOpen] = useState(false);
+    React.useEffect(() => {
+        const t = () => setOpen(o => !o);
+        window.addEventListener("serocord-toggle", t);
+        return () => window.removeEventListener("serocord-toggle", t);
+    }, []);
     React.useEffect(() => {
         if (!open) return;
         const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
@@ -193,6 +311,8 @@ function ServerButton() {
                     <Button size="small" variant="secondary" onClick={() => setOpen(false)}>{tx().close}</Button>
                 </div>
                 <Quick />
+                <div style={{ height: 14 }} />
+                <Tools />
                 <div style={{ textAlign: "center", opacity: 0.6, fontSize: 12, paddingTop: 12 }}>made by hoj2el</div>
             </div>
         </div>,
@@ -253,6 +373,23 @@ const settings = definePluginSettings({
             </Button>
         ),
     },
+    theme: {
+        type: OptionType.SELECT,
+        description: "Color theme preset",
+        options: [
+            { label: "Discord default", value: "discord", default: true },
+            { label: "Silver", value: "silver" },
+            { label: "AMOLED black", value: "amoled" },
+            { label: "Midnight", value: "midnight" },
+        ],
+        onChange: () => apply(),
+    },
+    customHide: { type: OptionType.STRING, description: "Extra CSS selectors to hide, one per line", default: "", onChange: () => apply() },
+    shortcuts: { type: OptionType.BOOLEAN, description: "Keyboard shortcuts: Ctrl+Shift+S opens Serocord, Ctrl+Shift+P switches performance mode", default: true },
+    dnd: { type: OptionType.BOOLEAN, description: "Scheduled quiet hours: hide desktop notification pop-ups", default: false },
+    dndFrom: { type: OptionType.STRING, description: "Quiet hours start (HH:MM)", default: "23:00" },
+    dndTo: { type: OptionType.STRING, description: "Quiet hours end (HH:MM)", default: "07:00" },
+    startMinimized: { type: OptionType.BOOLEAN, description: "When started with Windows, start minimized", default: true },
     animation: {
         type: OptionType.SELECT,
         description: "Animations: follow performance mode, none, Serocord's calm preset, or custom",
@@ -393,6 +530,7 @@ function SerocordPanel() {
             </div>
 
             <div style={box}><Quick /></div>
+            <div style={box}><Tools /></div>
             <div style={box}><About /></div>
             <div style={{ textAlign: "center", opacity: 0.6, fontSize: 12, padding: "8px 0" }}>Serocord · made by hoj2el</div>
         </div>
@@ -418,10 +556,17 @@ export default definePlugin({
         addServerListElement(ServerListRenderPosition.Above, ServerButton);
         apply();
         Native?.pinToSerocord().catch(() => { });
+        installQuiet();
+        window.addEventListener("keydown", onKey, true);
+        if (settings.store.startMinimized) {
+            Native?.isStartup().then(y => { if (y) setTimeout(() => Native.minimizeMain(), 4000); }).catch(() => { });
+        }
     },
     stop() {
         removeServerListElement(ServerListRenderPosition.Above, ServerButton);
         removeFromArray(SettingsPlugin.customEntries, e => e.key === "serocord");
         document.getElementById(STYLE_ID)?.remove();
+        window.removeEventListener("keydown", onKey, true);
+        removeQuiet();
     },
 });
