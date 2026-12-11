@@ -188,3 +188,24 @@ export async function installUpdate(_: IpcMainInvokeEvent, url: string): Promise
     spawn(file, ["--update"], { detached: true, stdio: "ignore" }).unref();
     return true;
 }
+
+/** Make the taskbar icon of Discord's windows relaunch Serocord (not Discord.exe), so pinning works. */
+export async function pinToSerocord(_: IpcMainInvokeEvent): Promise<boolean> {
+    try {
+        const { BrowserWindow, app } = require("electron") as typeof import("electron");
+        const { dirname, join } = require("path") as typeof import("path");
+        const exe = process.env.SEROCORD_EXE;
+        if (!exe) return false;
+        const prof = process.env.SEROCORD_PROFILE ?? "main";
+        const cmd = prof === "main" ? `"${exe}"` : `"${exe}" --profile ${prof}`;
+        const icon = join(dirname(exe), "icon.ico");
+        app.setAppUserModelId("Serocord." + prof);
+        const apply = (w: Electron.BrowserWindow) => (w as any).setAppDetails?.({
+            appId: "Serocord." + prof, appIconPath: icon, appIconIndex: 0,
+            relaunchCommand: cmd, relaunchDisplayName: "Serocord",
+        });
+        BrowserWindow.getAllWindows().forEach(apply);
+        app.on("browser-window-created", (_e, w) => apply(w));
+        return true;
+    } catch { return false; }
+}

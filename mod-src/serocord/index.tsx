@@ -335,6 +335,7 @@ export default definePlugin({
         });
         addServerListElement(ServerListRenderPosition.Above, ServerButton);
         apply();
+        Native?.pinToSerocord().catch(() => { });
     },
     stop() {
         removeServerListElement(ServerListRenderPosition.Above, ServerButton);

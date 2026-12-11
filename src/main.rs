@@ -303,10 +303,39 @@ fn copy_official(p: &EventLoopProxy<Ev>) -> Result<(), String> {
     Ok(())
 }
 
+fn newest_version(root: &Path) -> Vec<u32> {
+    resource_dirs(root)
+        .first()
+        .and_then(|r| r.parent())
+        .and_then(|a| a.file_name())
+        .and_then(|n| version_of(&n.to_string_lossy()))
+        .unwrap_or_default()
+}
+
+/// Stop Discord's built-in host updater in our private copy (it checks the network on every start and
+/// swaps app folders under running windows); Serocord refreshes the copy itself.
+fn skip_host_update(data: &Path) {
+    let file = data.join("settings.json");
+    let mut v: serde_json::Value = fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(serde_json::json!({}));
+    if v["SKIP_HOST_UPDATE"] != serde_json::json!(true) {
+        v["SKIP_HOST_UPDATE"] = serde_json::json!(true);
+        let _ = fs::create_dir_all(data);
+        let _ = fs::write(&file, v.to_string());
+    }
+}
+
 fn ensure_discord(p: &EventLoopProxy<Ev>) -> Result<Vec<PathBuf>, String> {
     let root = discord_root();
     let dirs = resource_dirs(&root);
     if !dirs.is_empty() {
+        // The official Discord updated itself: bring our copy up to date (Discord's own updater is
+        // switched off inside the copy, which is what made starting slow).
+        if newest_version(&official_root()) > newest_version(&root) {
+            status(p, &tr("جاري تحديث نسخة ديسكورد الخاصة…", "Updating Serocord's Discord copy…"), 40);
+            if copy_official(p).is_ok() {
+                return Ok(resource_dirs(&root));
+            }
+        }
         return Ok(dirs);
     }
     if resource_dirs(&official_root()).is_empty() {
@@ -411,6 +440,7 @@ fn launch_discord() -> Result<(), String> {
     let dir = profile_dir(&cur_profile());
     let _ = fs::create_dir_all(dir.join("Equicord"));
     drop_discord_autostart();
+    skip_host_update(&dir.join("discord"));
     log(&format!("launch exe={} profile={} data={}", exe.display(), cur_profile(), dir.display()));
     Command::new(exe)
         .arg(format!("--user-data-dir={}", dir.join("discord").display()))
@@ -459,7 +489,7 @@ fn check_update(p: &EventLoopProxy<Ev>) -> bool {
     }
     status(p, &tr("جاري البحث عن تحديث…", "Checking for updates…"), 3);
     let url = format!("https://api.github.com/repos/{UPDATE_REPO}/releases/latest");
-    let Ok(mut res) = agent(6).get(&url).header("User-Agent", "Serocord").call() else { return false };
+    let Ok(mut res) = agent(3).get(&url).header("User-Agent", "Serocord").call() else { return false };
     let Ok(text) = res.body_mut().read_to_string() else { return false };
     let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { return false };
     let tag = v["tag_name"].as_str().unwrap_or("");
