@@ -1920,7 +1920,7 @@ dependencies = [
 
 [[package]]
 name = "serocord"
-version = "1.5.5"
+version = "1.5.6"
 dependencies = [
  "dirs 6.0.0",
  "serde_json",

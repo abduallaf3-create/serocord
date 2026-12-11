@@ -104,6 +104,39 @@ function Quick() {
     );
 }
 
+function UpdateBanner() {
+    const [rel, setRel] = useState<any>(null);
+    const [hidden, setHidden] = useState(false);
+    const [busy, setBusy] = useState("");
+    const ar = (settings.store.language as string) !== "en";
+    React.useEffect(() => {
+        let dead = false;
+        const run = async () => {
+            try {
+                const info = await Native.getInfo();
+                const list = await Native.getReleases();
+                if (!dead && list.length && isNewer(list[0].tag, info.version)) setRel(list[0]);
+            } catch { }
+        };
+        const first = setTimeout(run, 8000);
+        const every = setInterval(run, 6 * 60 * 60 * 1000);
+        return () => { dead = true; clearTimeout(first); clearInterval(every); };
+    }, []);
+    if (!rel || hidden) return null;
+    return ReactDOM.createPortal(
+        <div style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 10001, display: "flex", gap: 12, alignItems: "center", justifyContent: "center", padding: "6px 12px", background: "linear-gradient(90deg,#6b7280,#9aa4b2)", color: "#fff", fontSize: 14, boxShadow: "0 2px 8px rgba(0,0,0,.35)" }}>
+            <span style={{ fontWeight: 600 }}>
+                {busy || (ar ? `يوجد تحديث جديد لـ Serocord (${rel.tag})` : `A new Serocord update is available (${rel.tag})`)}
+            </span>
+            {!busy && <>
+                <Button size="small" onClick={async () => { setBusy(ar ? "جاري التنزيل… سيُغلق Serocord ويُثبّت" : "Downloading… Serocord will close and install"); if (!(await Native.installUpdate(rel.asset))) setBusy(ar ? "تعذّر التنزيل" : "Download failed"); }}>{ar ? "تحديث الآن" : "Update now"}</Button>
+                <Button size="small" variant="secondary" onClick={() => setHidden(true)}>{ar ? "لاحقاً" : "Later"}</Button>
+            </>}
+        </div>,
+        document.body
+    );
+}
+
 function ServerButton() {
     const { serverButton } = settings.use(["serverButton"]);
     const [open, setOpen] = useState(false);
@@ -113,7 +146,7 @@ function ServerButton() {
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
     }, [open]);
-    if (!serverButton) return null;
+    if (!serverButton) return <UpdateBanner />;
     const overlay = open && ReactDOM.createPortal(
         <div
             onMouseDown={e => { if (e.target === e.currentTarget) setOpen(false); }}
@@ -134,6 +167,7 @@ function ServerButton() {
         <>
             <ServerListItem id="serocord-server-button" icon={Icon as any} tooltip="Serocord" onClick={() => setOpen(true)} />
             {overlay}
+            <UpdateBanner />
         </>
     );
 }
