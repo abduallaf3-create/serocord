@@ -3,7 +3,7 @@
 Unicode true
 SetCompressor /SOLID lzma
 !include "FileFunc.nsh"
-!define VERSION "1.6.2"
+!define VERSION "1.6.3"
 !define EXE "Serocord.exe"
 !ifndef BIN
   !define BIN "..\target\x86_64-pc-windows-gnu\release"
@@ -14,7 +14,7 @@ Icon "icon.ico"
 InstallDir "$LOCALAPPDATA\Programs\Serocord"
 RequestExecutionLevel user
 SilentInstall silent
-VIProductVersion "1.6.2.0"
+VIProductVersion "1.6.3.0"
 VIAddVersionKey /LANG=1033 "ProductName" "Serocord"
 VIAddVersionKey /LANG=1033 "FileDescription" "Serocord Setup"
 VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}"

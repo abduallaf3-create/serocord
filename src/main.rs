@@ -447,8 +447,11 @@ fn trim_loop() {
     }
     let root = discord_root().display().to_string().to_lowercase();
     let mut idle = 0;
+    let mut away = 0u32;
     loop {
         let mut found = 0;
+        let focused = discord_has_focus(&mut 0);
+        if focused { away = 0 } else { away += 1 }
         unsafe {
             let mut fg_pid = 0u32;
             GetWindowThreadProcessId(GetForegroundWindow(), &mut fg_pid);
@@ -477,7 +480,7 @@ fn trim_loop() {
                         && String::from_utf16_lossy(&buf[..n as usize]).to_lowercase().starts_with(&root)
                     {
                         found += 1;
-                        if fg_pid != pid && !discord_has_focus(&mut fg_pid) {
+                        if away >= 4 {
                             K32EmptyWorkingSet(h);
                         }
                     }
@@ -542,9 +545,9 @@ fn launch_discord() -> Result<(), String> {
     }
     let mut cmd = Command::new(exe);
     if eco {
-        // Real Chromium/V8 switches: smaller JS heap, low-end-device memory profile, no occlusion polling.
+        // Real Chromium/V8 switches: capped JS heap and no occlusion polling. (The low-end-device profile is
+        // left out: it trades smoothness for memory and made Discord feel slower.)
         cmd.arg("--js-flags=--max-old-space-size=768")
-            .arg("--enable-low-end-device-mode")
             .arg("--disable-features=CalculateNativeWinOcclusion");
     }
     cmd.arg(format!("--user-data-dir={}", dir.join("discord").display()))
