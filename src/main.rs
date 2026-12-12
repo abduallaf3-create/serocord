@@ -442,8 +442,18 @@ fn launch_discord() -> Result<(), String> {
     drop_discord_autostart();
     skip_host_update(&dir.join("discord"));
     log(&format!("launch exe={} profile={} data={}", exe.display(), cur_profile(), dir.display()));
-    Command::new(exe)
-        .arg(format!("--user-data-dir={}", dir.join("discord").display()))
+    let eco = fs::read_to_string(data_dir().join("eco.txt")).is_ok_and(|t| t.trim() == "1");
+    if eco {
+        log("eco mode: low-memory flags on");
+    }
+    let mut cmd = Command::new(exe);
+    if eco {
+        // Real Chromium/V8 switches: smaller JS heap, low-end-device memory profile, no occlusion polling.
+        cmd.arg("--js-flags=--max-old-space-size=768")
+            .arg("--enable-low-end-device-mode")
+            .arg("--disable-features=CalculateNativeWinOcclusion");
+    }
+    cmd.arg(format!("--user-data-dir={}", dir.join("discord").display()))
         .env("EQUICORD_USER_DATA_DIR", dir.join("Equicord"))
         // Discord ignores --user-data-dir (it picks its own folder), so the second window found the
         // first one's data and quit. Its own override is this variable.

@@ -268,3 +268,10 @@ export async function minimizeMain(_: IpcMainInvokeEvent): Promise<void> {
     const { BrowserWindow } = require("electron") as typeof import("electron");
     BrowserWindow.getAllWindows().filter(w => !w.isDestroyed() && w.isVisible()).forEach(w => w.minimize());
 }
+
+export async function setEco(_: IpcMainInvokeEvent, on: boolean): Promise<void> {
+    const fs = require("fs") as typeof import("fs");
+    const { join } = require("path") as typeof import("path");
+    const dir = join(process.env.APPDATA ?? "", "Serocord");
+    try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(join(dir, "eco.txt"), on ? "1" : "0"); } catch { }
+}
