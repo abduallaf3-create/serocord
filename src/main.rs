@@ -428,6 +428,100 @@ fn restore() -> usize {
     n
 }
 
+/// Eco helper: while Discord (our copy) is not the focused app, hand its unused memory pages back to
+/// Windows now and then. Pages come back on demand, so this lowers the RAM Discord holds in the
+/// background (Task Manager's Memory column) without touching what is open in Discord.
+#[cfg(windows)]
+fn trim_loop() {
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
+    use windows_sys::Win32::System::ProcessStatus::K32EmptyWorkingSet;
+    use windows_sys::Win32::System::Threading::{CreateMutexW, OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    unsafe {
+        let name: Vec<u16> = "Serocord-eco-trim".encode_utf16().chain(Some(0)).collect();
+        let m = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
+        if m.is_null() || GetLastError() == 183 {
+            return; // another helper is already running
+        }
+    }
+    let root = discord_root().display().to_string().to_lowercase();
+    let mut idle = 0;
+    loop {
+        let mut found = 0;
+        unsafe {
+            let mut fg_pid = 0u32;
+            GetWindowThreadProcessId(GetForegroundWindow(), &mut fg_pid);
+            let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if snap != INVALID_HANDLE_VALUE {
+                let mut e: PROCESSENTRY32W = std::mem::zeroed();
+                e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+                let mut ok = Process32FirstW(snap, &mut e);
+                let mut pids: Vec<u32> = Vec::new();
+                while ok != 0 {
+                    let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+                    if String::from_utf16_lossy(&e.szExeFile[..len]).eq_ignore_ascii_case("discord.exe") {
+                        pids.push(e.th32ProcessID);
+                    }
+                    ok = Process32NextW(snap, &mut e);
+                }
+                CloseHandle(snap);
+                for pid in pids {
+                    let h = OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+                    if h.is_null() {
+                        continue;
+                    }
+                    let mut buf = [0u16; 520];
+                    let mut n = buf.len() as u32;
+                    if QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut n) != 0
+                        && String::from_utf16_lossy(&buf[..n as usize]).to_lowercase().starts_with(&root)
+                    {
+                        found += 1;
+                        if fg_pid != pid && !discord_has_focus(&mut fg_pid) {
+                            K32EmptyWorkingSet(h);
+                        }
+                    }
+                    CloseHandle(h);
+                }
+            }
+        }
+        if found == 0 {
+            idle += 1;
+            if idle >= 3 {
+                return;
+            }
+        } else {
+            idle = 0;
+        }
+        thread::sleep(Duration::from_secs(30));
+    }
+}
+
+/// The focused window belongs to one of our Discord's processes (re-read each time so we never trim under the user's hands).
+#[cfg(windows)]
+fn discord_has_focus(_fg: &mut u32) -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    unsafe {
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(GetForegroundWindow(), &mut pid);
+        if pid == 0 {
+            return false;
+        }
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return false;
+        }
+        let mut buf = [0u16; 520];
+        let mut n = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut n) != 0
+            && String::from_utf16_lossy(&buf[..n as usize]).to_lowercase().starts_with(&discord_root().display().to_string().to_lowercase());
+        CloseHandle(h);
+        ok
+    }
+}
+
 fn launch_discord() -> Result<(), String> {
     let root = discord_root();
     let err = |e: std::io::Error| format!("{}: {}", tr("تشغيل ديسكورد", "Starting Discord"), e);
@@ -464,8 +558,14 @@ fn launch_discord() -> Result<(), String> {
         .env("SEROCORD_VERSION", env!("CARGO_PKG_VERSION"))
         .env("SEROCORD_STARTUP", if std::env::args().any(|a| a == "--startup") { "1" } else { "0" })
         .spawn()
-        .map(|_| ())
-        .map_err(err)
+        .map_err(err)?;
+    #[cfg(windows)]
+    if eco {
+        if let Ok(me) = std::env::current_exe() {
+            let _ = quiet(Command::new(me).arg("--trim")).spawn();
+        }
+    }
+    Ok(())
 }
 
 #[cfg(windows)]
@@ -600,6 +700,11 @@ fn icon() -> Option<Icon> {
 }
 
 fn main() {
+    #[cfg(windows)]
+    if std::env::args().any(|a| a == "--trim") {
+        trim_loop();
+        return;
+    }
     if std::env::args().any(|a| a == "--uninstall") {
         load_lang();
         setup::uninstall();

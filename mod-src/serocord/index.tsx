@@ -247,8 +247,8 @@ function Tools() {
     const refresh = () => Native?.getMemory().then(setMb).catch(() => { });
     React.useEffect(() => { refresh(); const t = setInterval(refresh, 5000); return () => clearInterval(t); }, []);
     const L = ar
-        ? { eco: "وضع التوفير (ذاكرة أقل، يحتاج إعادة تشغيل Serocord)", mem: "استهلاك الذاكرة", clear: "تنظيف الكاش", cleared: "تم تنظيف الكاش ✓", exp: "حفظ نسخة احتياطية", imp: "استرجاع نسخة", impOk: "تم الاسترجاع، جاري إعادة التحميل…", bad: "الملف غير صالح", saved: "تم الحفظ ✓", quiet: "ساعات الهدوء (إخفاء إشعارات سطح المكتب)", from: "من", to: "إلى", theme: "الثيم", minimized: "التشغيل مصغّراً مع ويندوز", hide: "عناصر إضافية للإخفاء (محدد CSS في كل سطر)" }
-        : { eco: "Eco mode (less memory, restart Serocord to apply)", mem: "Memory use", clear: "Clear cache", cleared: "Cache cleared ✓", exp: "Save backup", imp: "Restore backup", impOk: "Restored, reloading…", bad: "Invalid file", saved: "Saved ✓", quiet: "Quiet hours (hide desktop notification pop-ups)", from: "From", to: "To", theme: "Theme", minimized: "Start minimized with Windows", hide: "Extra things to hide (one CSS selector per line)" };
+        ? { eco: "وضع التوفير (ذاكرة أقل وتقليم بالخلفية، يحتاج إعادة تشغيل Serocord)", mem: "استهلاك الذاكرة", clear: "تنظيف الكاش", cleared: "تم تنظيف الكاش ✓", exp: "حفظ نسخة احتياطية", imp: "استرجاع نسخة", impOk: "تم الاسترجاع، جاري إعادة التحميل…", bad: "الملف غير صالح", saved: "تم الحفظ ✓", quiet: "ساعات الهدوء (إخفاء إشعارات سطح المكتب)", from: "من", to: "إلى", theme: "الثيم", minimized: "التشغيل مصغّراً مع ويندوز", hide: "عناصر إضافية للإخفاء (محدد CSS في كل سطر)" }
+        : { eco: "Eco mode (less memory, incl. trimming while in background; restart Serocord to apply)", mem: "Memory use", clear: "Clear cache", cleared: "Cache cleared ✓", exp: "Save backup", imp: "Restore backup", impOk: "Restored, reloading…", bad: "Invalid file", saved: "Saved ✓", quiet: "Quiet hours (hide desktop notification pop-ups)", from: "From", to: "To", theme: "Theme", minimized: "Start minimized with Windows", hide: "Extra things to hide (one CSS selector per line)" };
     const s = settings.use(["ecoMode", "theme", "dnd", "dndFrom", "dndTo", "startMinimized", "customHide", "shortcuts"]);
     const inp: React.CSSProperties = { padding: "5px 8px", borderRadius: 6, border: "1px solid var(--background-modifier-accent, #444)", background: "var(--input-background, #1e1f22)", color: "inherit" };
     return (
@@ -377,7 +377,7 @@ const settings = definePluginSettings({
             </Button>
         ),
     },
-    ecoMode: { type: OptionType.BOOLEAN, description: "Eco mode: low-memory startup flags (restart Serocord to apply)", default: false, onChange: v => { Native?.setEco(!!v); } },
+    ecoMode: { type: OptionType.BOOLEAN, description: "Eco mode: low-memory startup flags and background memory trimming (restart Serocord to apply)", default: true, onChange: v => { Native?.setEco(!!v); } },
     theme: {
         type: OptionType.SELECT,
         description: "Color theme preset",
